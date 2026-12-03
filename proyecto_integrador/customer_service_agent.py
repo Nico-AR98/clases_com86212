@@ -13,15 +13,54 @@ from tools.customer_tools import (
     resetear_contrasena as _resetear_contrasena,
 )
 from utils.emotion_analysis import analyze_emotion
+from utils.s_recognition.recognize_google import speech_to_text
+from utils.s_recognition.recognize_whisper import speech_to_text_whisper
+from utils.tts.piper import speak_text
+from utils.tts.gtts_generate import speak_text as sp_text_gtts
 
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
-SALIDAS = ["salir", "exit"] 
+SALIDAS = ["salir", "exit"]
+
+
+def decir(texto: str) -> None:
+    print(texto)
+
+    # Usando gtts
+    #sp_text_gtts(texto)
+
+    #Usando piper
+    speak_text(texto)
+
+
+def escuchar(mensaje: str = "") -> str:
+    if mensaje:
+        decir(mensaje)
+
+    # Si quiero usar Whisper
+    # texto = speech_to_text_whisper().strip()
+
+    # Usamos speech_recognition de Google
+    texto = speech_to_text().strip()
+
+    if not texto:
+        texto = input("No te escuche bien, escribilo").strip()
+
+    return texto
+
+
+MENSAJE_ERROR_LLM = (
+    "En este momento estoy experimentando problemas con nuestro sistema de atención "
+    "al cliente, por favor, intentalo nuevamente más tarde. Te pido disculpas por "
+    "las molestias ocasionadas."
+)
 
 MENSAJE_DESPEDIDA = "¡Muchas gracias por contactarte con nosotros! Fue un gusto poder ayudarte."
 
+
 DEFAULT_SYSTEM_ROLE_PATH = os.getenv("DEFAULT_SYSTEM_ROLE_PATH", "prompts/asistente_general.txt")
+
 
 def load_system_role():
     relative_path = os.getenv("SYSTEM_ROLE_PATH", DEFAULT_SYSTEM_ROLE_PATH)
@@ -84,7 +123,7 @@ def build_customer_tools(customer_id: int, estado: dict) -> list:
             str: El mensaje de despedida que ya se le mostró al cliente.
         """
         estado["finalizada"] = True
-        print(MENSAJE_DESPEDIDA)
+        decir(MENSAJE_DESPEDIDA)
         return MENSAJE_DESPEDIDA
 
     return [
@@ -115,10 +154,13 @@ def extraer_transcripcion(chat) -> str:
 async def identificar_cliente() -> dict:
     """Saluda al usuario y le pide el mail hasta identificar a un cliente existente."""
     assistant_name = os.getenv("ASSISTANT_NAME", "Asistente")
-    print(f"¡Hola! Soy {assistant_name}. Estoy aquí para ayudarte.")
+    msg_inicial = f"¡Hola! Soy {assistant_name}. Estoy aquí para ayudarte."
+    decir(msg_inicial)
 
     while True:
-        email = input("Para empezar, decime tu correo electrónico: ").strip()
+        msg_solicita_email= "Para empezar, decime tu correo electrónico: "
+        speak_text(msg_solicita_email)
+        email = input(msg_solicita_email).strip()
         if not email:
             continue
 
@@ -126,7 +168,7 @@ async def identificar_cliente() -> dict:
         if cliente is not None:
             return cliente
 
-        print(f"No encontré ningún cliente con el correo {email}. Probá de nuevo.")
+        decir(f"No encontré ningún cliente con el correo {email}. Probá de nuevo.")
 
 
 def pedir_puntaje(mensaje: str) -> int:
@@ -142,7 +184,8 @@ def realizar_encuesta() -> dict | None:
     """Ofrece la encuesta de calidad y devuelve las respuestas, o None si se rechaza."""
     quiere_encuesta = input(
         "¿Te gustaría responder una breve encuesta de calidad? (si/no): "
-    ).strip().lower()
+    ).strip().lower().rstrip(".!")
+
 
     if quiere_encuesta not in ("si", "sí", "s", "yes", "y"):
         return None
@@ -166,8 +209,7 @@ async def main():
     customer_id = cliente["id"]
     nombre = cliente.get("first_name", "")
 
-    print(f"¡Qué alegría atenderte, {nombre}! Contame en qué te puedo ayudar.")
-    primera_consulta = input("Tu consulta: ").strip()
+    primera_consulta = escuchar(f"¡Qué alegría atenderte, {nombre}! Contame en qué te puedo ayudar.")
 
     sentimiento_inicial = analyze_emotion(primera_consulta)
     print(
@@ -187,29 +229,35 @@ async def main():
     tools = build_customer_tools(customer_id, estado)
     chat = create_gemini_chat(system_role=system_role_con_contexto, tools=tools)
 
-    respuesta = await get_gemini_response(
-        system_role=system_role, prompt=primera_consulta, chat=chat, tools=tools
-    )
-
-    if not estado["finalizada"]:
-        print(respuesta)
-
-    while not estado["finalizada"]:
-        user_input = input("Vos: ").strip()
-        if user_input in SALIDAS:  # vía de escape manual
-            print(MENSAJE_DESPEDIDA)
-            break
-
+    try: 
         respuesta = await get_gemini_response(
-            system_role=system_role, prompt=user_input, chat=chat, tools=tools
+            system_role=system_role, prompt=primera_consulta, chat=chat, tools=tools
         )
-        if not estado["finalizada"]:
-            print(respuesta)
 
+        if not estado["finalizada"]:
+            decir(respuesta)
+
+        while not estado["finalizada"]:
+            user_input = escuchar()
+            if user_input in SALIDAS:  # vía de escape manual
+                decir(MENSAJE_DESPEDIDA)
+                break
+
+            respuesta = await get_gemini_response(
+                system_role=system_role, prompt=user_input, chat=chat, tools=tools
+            )
+            if not estado["finalizada"]:
+                decir(respuesta)
+
+    except Exception as e:
+        print(f"[aviso] Error al obtener la respuesta del LLM: {e}")
+        decir(MENSAJE_ERROR_LLM)
+        return 
 
     encuesta = realizar_encuesta()
 
-    print("¡Gracias por completar la encuesta! Que tengas un buen día.")
+    if encuesta:
+        print("¡Gracias por completar la encuesta! Que tengas un buen día.")
 
     sentimiento_final = None
     if encuesta and encuesta.get("comentario"):
