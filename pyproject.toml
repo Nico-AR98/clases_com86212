@@ -5,7 +5,7 @@ description = ""
 authors = [
     {name = "Nicolás Gallardo",email = "ngallardo@leafnoise.io"}
 ]
-requires-python = ">=3.14"
+requires-python = ">=3.14,<3.16"
 dependencies = [
     "requests (>=2.34.2,<3.0.0)",
     "dotenv (>=0.9.9,<0.10.0)",
@@ -14,7 +14,13 @@ dependencies = [
     "transformers (>=5.24.1,<6.0.0)",
     "torch (>=2.15.0,<3.0.0)",
     "huggingface-hub (>=2.4.0,<3.0.0)",
-    "ollama (>=0.6.3,<0.7.0)"
+    "ollama (>=0.6.3,<0.7.0)",
+    "speechrecognition (>=3.18.0,<4.0.0)",
+    "pyaudio (>=0.2.14,<0.3.0)",
+    "sounddevice (>=0.5.6,<0.6.0)",
+    "openai-whisper (>=20250625,<20250626)",
+    "pygame-ce (>=2.5.8,<3.0.0)",
+    "piper-tts (>=1.9.0,<2.0.0)"
 ]
 
 
