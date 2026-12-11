@@ -1,3 +1,4 @@
+from io import BytesIO
 import speech_recognition as sr
 
 def speech_to_text():
@@ -18,6 +19,19 @@ def speech_to_text():
 
     except Exception as e:
         print(f"Ha ocurrido un error: {e}")
+        return ""
+
+
+
+def transcribe_audio(audio_bytes: bytes) -> str:
+    """Transcribe un audio WAV en memoria (el que entrega st.chat_input) con Google STT."""
+    r = sr.Recognizer()
+    try:
+        with sr.AudioFile(BytesIO(audio_bytes)) as source:
+            audio = r.record(source)
+        return r.recognize_google(audio, language="es-ES")
+    except Exception as e:
+        print(f"[aviso] No se pudo transcribir el audio: {e}")
         return ""
 
 

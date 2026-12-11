@@ -1,5 +1,6 @@
 import wave
 import os
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
@@ -10,6 +11,29 @@ from piper.voice import PiperVoice
 BASE_DIR = Path(__file__).resolve().parents[1]
 
 load_dotenv(BASE_DIR / ".env")
+
+@lru_cache(maxsize=1)
+def _load_voice() -> PiperVoice:
+    """Carga la voz de Piper una sola vez (cargar el .onnx en cada llamada es lento)."""
+    sources_env = os.getenv("PIPER_SOURCES_FOLDER")
+    piper_voice = os.getenv("PIPER_VOICE", "es_AR-daniela-medium")
+    return PiperVoice.load(BASE_DIR / sources_env / f"{piper_voice}.onnx")
+
+
+def synthesize_speech(text: str) -> bytes | None:
+    """Sintetiza el texto con Piper y devuelve el audio WAV en bytes (sin reproducirlo).
+
+    Pensada para Streamlit: la reproducción la hace el navegador con st.audio.
+    """
+    try:
+        buffer_wav = BytesIO()
+        with wave.open(buffer_wav, "wb") as wav_file:
+            _load_voice().synthesize_wav(text, wav_file)
+        return buffer_wav.getvalue()
+    except Exception as e:
+        print(f"[error] No se pudo sintetizar el audio con Piper: {e}")
+        return None
+
 
 def speak_text(text:str) -> bool:
     sources_env = os.getenv("PIPER_SOURCES_FOLDER")
